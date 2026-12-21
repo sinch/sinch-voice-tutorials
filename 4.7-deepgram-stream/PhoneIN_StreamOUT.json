@@ -1,0 +1,73 @@
+{
+  "callName": "inbound",
+  "commands": [
+    {
+      "command": "answer"
+    },
+    {
+      "command": "bridgeCall",
+      "bridgeName": "main"
+    },
+    {
+      "command": "dial",
+      "to": {
+        "type": "STREAM",
+        "stream": {
+          "endpoint": "wss://amazing-werewolf-full.ngrok-free.app",
+          "streamOptions": {
+            "codec": "PCM",
+            "sampleRate": 8000
+          }
+        }
+      },
+      "dialTimeoutDurationSeconds": 30,
+      "events": {
+        "onAnswer": [
+          {
+            "command": "bridgeCall",
+            "bridgeName": "main"
+          }
+        ],
+        "onBusy": [
+          {
+            "command": "hangup",
+            "callName": "inbound"
+          }
+        ],
+        "onReject": [
+          {
+            "command": "hangup",
+            "callName": "inbound"
+          }
+        ],
+        "onTimeout": [
+          {
+            "command": "hangup",
+            "callName": "inbound"
+          }
+        ],
+        "onHangup": [
+          {
+            "command": "hangup",
+            "callName": "inbound"
+          }
+        ],
+        "onFailure": [
+          {
+            "command": "hangup",
+            "callName": "inbound"
+          }
+        ]
+      },
+      "callName": "stream-call"
+    }
+  ],
+  "events": {
+    "onHangup": [
+      {
+        "command": "hangup",
+        "callName": "stream-call"
+      }
+    ]
+  }
+}
