@@ -1,0 +1,67 @@
+ {
+            "command": "dial",
+            "callName": "Human-call",
+            "from": {
+                "type": "PHONE",
+                "phone": {
+                    "number": "+1AAAAAAAAAAA" // SINCH NUMBER - CLI
+                }
+            },
+            "to": {
+                "type": "PHONE",
+                "phone": {
+                    "number": "+1BBBBBBBBBBB" // Your Phone Number
+                }
+            },
+            "dialTimeoutDurationSeconds": 45,
+            "maxCallDurationSeconds": 3600,
+            "events": {
+                "onAnswer": [
+                    {
+                        "command": "bridgeCall",
+                        "bridgeName": "Human-Agent"
+                    },
+                    {
+                        "command": "dial",
+                        "callName": "Agent-call",
+                        "from": {
+                            "type": "PHONE",
+                            "phone": {
+                                "number": "+1AAAAAAAAAAA" // SINCH NUMBER - CLI
+                            }
+                        },
+                        "to": {
+                            "type": "STREAM",
+                            "stream": {
+                                "endpoint": "wss://[YOUR-DOMAIN].ngrok-free.app", // Your local bridge_deepgram.py server that is the gateway between Sinch(websocket) and Deepgram(websocket)
+                                "streamOptions": {
+                                    "codec": "PCM",
+                                    "sampleRate": 8000
+                                }
+                            }
+                        },
+                        "dialTimeoutDurationSeconds": 10,
+                        "events": {
+                            "onAnswer": [
+                                {
+                                    "command": "bridgeCall",
+                                    "bridgeName": "Human-Agent"
+                                }
+                            ],
+                            "onHangup": [
+                                {
+                                    "command": "hangup",
+                                    "callName": "Human-call"
+                                }
+                            ]
+                        }
+                    }
+                ],
+                "onHangup": [
+                    {
+                        "command": "hangup",
+                        "callName": "Agent-call"
+                    }
+                ]
+            }
+        }
