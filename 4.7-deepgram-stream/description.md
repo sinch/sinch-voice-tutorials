@@ -10,7 +10,7 @@ This tutorial shows a WebSocket server that sits between the Sinch Voice API and
 Caller ⇄ Sinch Voice API ⇄ (STREAM, PCM) ⇄ your bridge ⇄ (Voice Agent WS, PCM + JSON) ⇄ Deepgram
 ```
 
-The bridge is one file, `bridge_deepgram.py`, about 190 lines. The [WebSocket Server](../4.4-websocket-server/description.md) tutorial covers the Sinch side of the protocol in detail; this page covers what changes when the other end is a Deepgram agent.
+The bridge is one file, `bridge_deepgram.py`, about 190 lines. The [WebSocket Server](../websocket-agent/index.md) tutorial covers the Sinch side of the protocol in detail; this page covers what changes when the other end is a Deepgram agent.
 
 ## Get the code
 
@@ -18,8 +18,8 @@ The bridge and its example config live next to this page:
 
 | File | What it does |
 | --- | --- |
-| [`bridge_deepgram.py`](./bridge_deepgram.py) | The Sinch ⇄ Deepgram bridge. |
-| [`.env.deepgram.example`](./.env.deepgram.example) | Template for the configuration file. Copy it to `.env.deepgram`. |
+| [`bridge_deepgram.py`](https://github.com/sinch/sinch-voice-tutorials/blob/main/4.7-deepgram-stream/bridge_deepgram.py) | The Sinch ⇄ Deepgram bridge. |
+| [`.env.deepgram.example`](https://github.com/sinch/sinch-voice-tutorials/blob/main/4.7-deepgram-stream/.env.deepgram.example) | Template for the configuration file. Copy it to `.env.deepgram`. |
 
 ## Setup
 
@@ -71,22 +71,111 @@ You should see `Bridge listening on ws://0.0.0.0:8765`. Then:
 1. Expose it: `ngrok http 8765`, and copy the `wss://<id>.ngrok-free.app` URL.
 2. Put that URL in the `endpoint` of a `STREAM` destination. See [Stream audio](../stream-audio/index.md).
 3. Place the call. After `Answered` and `Deepgram settings applied` appear in the log, the agent speaks its greeting.
+### Shell (curl)
 
-```curl
+```bash
+#!/bin/bash
+set -e
+export PROJECT_ID=[Set your ProjectId] 
+export KEY_ID=[Set your Sinch Project Access Key ID] 
+export KEY_SECRET=[Set your Sinch Project Access Key Secret] 
+export SINCH_NUMBER=[Set your Sinch Number to use as CLI] 
+export DESTINATION_NUMBER=[Set the Number Sinch will call] 
+export YOUR_WEBSOCKET=[Set your Websocket endpoint/ngrok] 
+
+echo "Calling your phone ${DESTINATION_NUMBER}, will bridge to your Websocket server connected to Deepgram on answer ..."
+
+RESPONSE=$(curl -s -w "\n%{http_code}" \
+  -X POST \
+  -u "${KEY_ID}:${KEY_SECRET}" \
+  "https://voice.api.sinch.com/v2/projects/${PROJECT_ID}/calls" \
+  -H "Content-Type: application/json" \
+  -d @- <<EOF
 {
-  "type": "Settings",
-  "audio": {
-    "input":  {"encoding": "linear16", "sample_rate": 8000},
-    "output": {"encoding": "linear16", "sample_rate": 8000, "container": "none"}
-  },
-  "agent": {
-    "listen": {"provider": {"type": "deepgram", "model": "nova-3"}},
-    "think":  {"provider": {"type": "open_ai", "model": "gpt-4o-mini"},
-               "prompt": "You are a helpful voice assistant on a phone call. Keep answers short."},
-    "speak":  {"provider": {"type": "deepgram", "model": "aura-2-thalia-en"}},
-    "greeting": "Hello! How can I help you today?"
-  }
+    "commands": [
+        {
+            "command": "dial",
+            "callName": "Human-call",
+            "from": {
+                "type": "PHONE",
+                "phone": {
+                    "number": "${SINCH_NUMBER}"
+                }
+            },
+            "to": {
+                "type": "PHONE",
+                "phone": {
+                    "number": "${DESTINATION_NUMBER}"
+                }
+            },
+            "dialTimeoutDurationSeconds": 45,
+            "maxCallDurationSeconds": 3600,
+            "events": {
+                "onAnswer": [
+                    {
+                        "command": "bridgeCall",
+                        "bridgeName": "Human-Agent"
+                    },
+                    {
+                        "command": "dial",
+                        "callName": "Agent-call",
+                        "from": {
+                            "type": "PHONE",
+                            "phone": {
+                                "number": "${SINCH_NUMBER}"
+                            }
+                        },
+                        "to": {
+                            "type": "STREAM",
+                            "stream": {
+                                "endpoint": "wss://${YOUR_WEBSOCKET}",
+                                "streamOptions": {
+                                    "codec": "PCM",
+                                    "sampleRate": 8000
+                                }
+                            }
+                        },
+                        "dialTimeoutDurationSeconds": 10,
+                        "events": {
+                            "onAnswer": [
+                                {
+                                    "command": "bridgeCall",
+                                    "bridgeName": "Human-Agent"
+                                }
+                            ],
+                            "onHangup": [
+                                {
+                                    "command": "hangup",
+                                    "callName": "Human-call"
+                                }
+                            ]
+                        }
+                    }
+                ],
+                "onHangup": [
+                    {
+                        "command": "hangup",
+                        "callName": "Agent-call"
+                    }
+                ]
+            }
+        }
+    ]
 }
+EOF
+)
+
+HTTP_BODY=$(echo "${RESPONSE}" | sed '$d')
+HTTP_CODE=$(echo "${RESPONSE}" | tail -n 1)
+
+if [ "${HTTP_CODE}" -eq 201 ]; then
+  echo "Call created (HTTP ${HTTP_CODE}):"
+  echo "${HTTP_BODY}" | (command -v jq > /dev/null && jq '.' || cat)
+else
+  echo "ERROR: API returned HTTP ${HTTP_CODE}:" >&2
+  echo "${HTTP_BODY}" >&2
+  exit 1
+fi
 ```
 
 A healthy call logs, in order:
