@@ -13,7 +13,7 @@
       "to": {
         "type": "STREAM",
         "stream": {
-          "endpoint": "wss://amazing-werewolf-full.ngrok-free.app",
+          "endpoint": "wss://[YOUR-DOMAIN].ngrok-free.app",
           "streamOptions": {
             "codec": "PCM",
             "sampleRate": 8000
